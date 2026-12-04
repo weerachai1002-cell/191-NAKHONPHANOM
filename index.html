@@ -16,6 +16,15 @@
   .container { max-width:720px; margin:0 auto; background:rgba(255,255,255,.92); border-radius:12px; padding:24px; box-shadow:0 4px 24px rgba(0,0,0,.35); }
   .header-logo { display:flex; flex-direction:column; align-items:center; margin-bottom:8px; }
   .header-logo img { width:130px; height:130px; object-fit:contain; margin-bottom:8px; }
+  .logo3d { position:relative; width:130px; height:130px; margin:0 auto 14px; perspective:650px; touch-action:none; cursor:grab; }
+  .logo3d-sway { position:absolute; inset:0; transform-style:preserve-3d; animation:logoSway 7s ease-in-out infinite; }
+  .logo3d-tilt { position:absolute; inset:0; transform-style:preserve-3d; transition:transform .12s ease-out; }
+  .logo3d-tilt.spin { transition:transform .8s cubic-bezier(.3,.7,.3,1); }
+  .header-logo .logo3d img { position:absolute; inset:0; width:100%; height:100%; margin:0; object-fit:contain; pointer-events:none; user-select:none; -webkit-user-drag:none; }
+  .logo3d-shadow { position:absolute; left:15%; right:15%; bottom:-10px; height:14px; background:radial-gradient(ellipse at center, rgba(0,0,0,.45), rgba(0,0,0,0) 70%); filter:blur(3px); transition:transform .12s ease-out, opacity .12s; }
+  .logo3d-gloss { position:absolute; inset:0; pointer-events:none; mix-blend-mode:soft-light; background:radial-gradient(circle at var(--gx,35%) var(--gy,25%), rgba(255,255,255,.95), rgba(255,255,255,0) 55%); }
+  @keyframes logoSway { 0%,100% { transform:rotateY(-14deg) rotateX(3deg); } 50% { transform:rotateY(14deg) rotateX(-3deg); } }
+  @media (prefers-reduced-motion: reduce) { .logo3d-sway { animation:none; } }
   h1 { font-size:26px; margin:0 0 4px; text-align:center; color:#7a1128; font-weight:800; line-height:1.4; }
   p.sub { color:#6b7280; margin:0 0 20px; font-size:14px; text-align:center; }
   .field-label { font-size:15px; font-weight:700; color:#1f2328; display:block; margin-top:16px; margin-bottom:6px; }
@@ -1343,7 +1352,9 @@ function getTambonVal() {
 }
 
 // ===== GENERATE =====
-function generateText() {
+function generateText(opts) {
+  // opts.skipCopy = true → สร้างข้อความอย่างเดียว ไม่คัดลอกอัตโนมัติ (ใช้ตอนปุ่ม "คัดลอก" จะคัดลอกเอง กันคัดลอกซ้อนกัน)
+  const autoCopy = !(opts && opts.skipCopy === true);
   // ใช้เวลาที่ล็อกไว้ตอนเริ่มพิมพ์เหตุ (ถ้ามี) แทนเวลาปัจจุบัน ณ ตอนกดปุ่มนี้
   // เพราะเวลาที่ถูกต้องคือตอนเริ่มรับเรื่อง ไม่ใช่ตอนกดสร้างข้อความซึ่งอาจห่างกันหลายนาที
   const p = frozenThaiParts || getThaiNowParts();
@@ -1380,6 +1391,9 @@ function generateText() {
   text += `พื้นที่รับผิดชอบ ${police}\n`;
   text += `เบอร์ผู้แจ้ง ${phone}  ชื่อผู้แจ้ง ${name}\n`;
 
+  // ส่วนที่ใช้คัดลอก = 6 บรรทัดข้อมูลเหตุเท่านั้น (ไม่รวมหมายเหตุ/ข้อความรายงานผลที่ต่อท้าย)
+  lastCoreText = text.trimEnd();
+
   const noteTexts = [];
   if (document.getElementById('note1').checked) {
     noteTexts.push(
@@ -1409,20 +1423,24 @@ function generateText() {
   updateStationPhoneDisplay();
 
   // คัดลอกข้อความเข้าคลิปบอร์ดให้อัตโนมัติทันทีที่สร้างเสร็จ (นับเป็นการคลิกของผู้ใช้ ทำได้ตามสิทธิ์เบราว์เซอร์)
-  try {
-    navigator.clipboard.writeText(text)
-      .then(() => flash('✓ สร้างข้อความและคัดลอกแล้ว'))
-      .catch(() => fallbackCopy(text));
-  } catch (e) { fallbackCopy(text); }
+  // ปุ่ม "สร้างข้อความ" คัดลอก "ข้อความทั้งหมด" (รวมหมายเหตุ) ตามแบบเดิม
+  if (autoCopy) {
+    try {
+      navigator.clipboard.writeText(text)
+        .then(() => flash('✓ สร้างข้อความและคัดลอกแล้ว'))
+        .catch(() => fallbackCopy(text));
+    } catch (e) { fallbackCopy(text); }
+  }
 }
 
 // ===== COPY =====
+let lastCoreText = ''; // ข้อความ 6 บรรทัดแรก (วันที่ → เบอร์/ชื่อผู้แจ้ง) ที่ปุ่มคัดลอกใช้
 function copyText() {
-  generateText();
-  const finalText = document.getElementById('output').textContent;
+  generateText({ skipCopy: true });
+  const finalText = lastCoreText;
   try {
     navigator.clipboard.writeText(finalText)
-      .then(() => flash('✓ คัดลอกแล้ว'))
+      .then(() => flash('✓ คัดลอกแล้ว (เฉพาะข้อมูลเหตุ)'))
       .catch(() => fallbackCopy(finalText));
   } catch(e) { fallbackCopy(finalText); }
 }
@@ -2017,6 +2035,66 @@ document.getElementById('testBackendBtn').addEventListener('click', async () => 
     out.textContent = '⚠ เชื่อมต่อส่วนกลางไม่ได้: ' + e.message + ' (ตรวจว่า Deploy ตั้ง Who has access = Anyone)';
   }
 });
+
+// ===== โลโก้ 3 มิติ: ซ้อนภาพเป็นชั้นให้มีความหนา เอียงตามเมาส์/นิ้ว + แกว่งเบาๆ ตอนไม่มีการขยับ =====
+(function initLogo3D() {
+  const img = document.querySelector('.header-logo > img');
+  if (!img) return;
+  const wrap = document.createElement('div'); wrap.className = 'logo3d'; wrap.title = 'แตะ/คลิกเพื่อหมุนโลโก้';
+  const sway = document.createElement('div'); sway.className = 'logo3d-sway';
+  const tilt = document.createElement('div'); tilt.className = 'logo3d-tilt';
+  const shadow = document.createElement('div'); shadow.className = 'logo3d-shadow';
+
+  const LAYERS = 9, STEP = 1.6; // จำนวนชั้นด้านหลังและระยะห่างต่อชั้น (px) = ความหนาของโลโก้
+  for (let i = LAYERS; i >= 1; i--) {
+    const back = img.cloneNode(false);
+    back.alt = ''; back.setAttribute('aria-hidden', 'true');
+    back.style.transform = `translateZ(${-i * STEP}px)`;
+    back.style.filter = `brightness(${0.42 + (LAYERS - i) * 0.03}) saturate(.9)`; // ชั้นลึกมืดกว่า ให้ขอบดูเป็นเนื้อโลหะ
+    tilt.appendChild(back);
+  }
+  img.style.transform = 'translateZ(2px)';
+  img.parentNode.insertBefore(wrap, img);
+  tilt.appendChild(img);
+
+  const gloss = document.createElement('div'); gloss.className = 'logo3d-gloss';
+  gloss.style.transform = 'translateZ(3px)';
+  gloss.style.webkitMaskImage = gloss.style.maskImage = `url("${img.src}")`;
+  gloss.style.webkitMaskSize = gloss.style.maskSize = 'contain';
+  gloss.style.webkitMaskRepeat = gloss.style.maskRepeat = 'no-repeat';
+  gloss.style.webkitMaskPosition = gloss.style.maskPosition = 'center';
+  tilt.appendChild(gloss);
+
+  sway.appendChild(tilt); wrap.appendChild(shadow); wrap.appendChild(sway);
+
+  const MAX = 22; // องศาเอียงสูงสุด
+  function setTilt(clientX, clientY) {
+    const r = wrap.getBoundingClientRect();
+    const dx = Math.max(-1, Math.min(1, (clientX - (r.left + r.width / 2)) / 260));
+    const dy = Math.max(-1, Math.min(1, (clientY - (r.top + r.height / 2)) / 260));
+    tilt.style.transform = `rotateY(${dx * MAX}deg) rotateX(${-dy * MAX}deg)`;
+    shadow.style.transform = `translateX(${dx * -10}px) scaleX(${1 - Math.abs(dx) * .15})`;
+    gloss.style.setProperty('--gx', `${50 + dx * 40}%`);
+    gloss.style.setProperty('--gy', `${50 + dy * 40}%`);
+    sway.style.animationPlayState = 'paused';
+  }
+  function resetTilt() {
+    tilt.style.transform = 'rotateY(0) rotateX(0)';
+    shadow.style.transform = '';
+    sway.style.animationPlayState = 'running';
+  }
+  document.addEventListener('pointermove', e => setTilt(e.clientX, e.clientY));
+  document.addEventListener('pointerleave', resetTilt);
+  document.addEventListener('pointerup', e => { if (e.pointerType === 'touch') resetTilt(); });
+
+  let spinning = false, spinDeg = 0;
+  wrap.addEventListener('click', () => {
+    if (spinning) return; spinning = true;
+    spinDeg += 360;
+    tilt.classList.add('spin'); tilt.style.transform = `rotateY(${spinDeg}deg)`;
+    setTimeout(() => { tilt.classList.remove('spin'); spinning = false; }, 850);
+  });
+})();
 </script>
 </body>
 </html>
