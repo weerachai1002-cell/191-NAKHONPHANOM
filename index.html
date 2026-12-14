@@ -624,6 +624,10 @@
     </div>
   </div>
 
+  <span class="field-label">ค้นหาเบอร์ 191 ต่างจังหวัด</span>
+  <input type="text" id="p191Search" placeholder="พิมพ์ชื่อจังหวัด เช่น สกลนคร" autocomplete="off" style="width:100%; box-sizing:border-box;">
+  <div id="p191Result" aria-live="polite" style="margin:8px 0 16px;"></div>
+
   <span class="field-label">หมายเหตุเพิ่มเติม (เลือกได้มากกว่า 1 ข้อ)</span>
   <div class="note-item">
     <label>
@@ -698,6 +702,13 @@
       <div id="testBackendResult" style="font-size:12.5px; margin-top:6px; word-break:break-all;"></div>
     </div>
     <div id="flaggedNumbersList"></div>
+    <details id="p191Settings" style="margin-top:24px;">
+      <summary style="cursor:pointer; font-weight:700;">📞 เบอร์ 191 แต่ละจังหวัด (กดเพื่อกรอก)</summary>
+      <p style="font-size:13px; color:#6b7280;">ระบบบันทึกให้อัตโนมัติขณะพิมพ์ (เก็บไว้ในเบราว์เซอร์ของเครื่องนี้) ถ้ามีหลายเบอร์ให้คั่นด้วยเครื่องหมาย ,</p>
+      <div id="p191Status" style="font-size:12.5px; color:#dc2626;"></div>
+      <input type="text" id="p191Filter" placeholder="กรองชื่อจังหวัด..." autocomplete="off" style="width:100%; box-sizing:border-box; margin-bottom:8px;">
+      <div id="p191List"></div>
+    </details>
   </div><!-- end page-settings -->
 
 </div>
@@ -2176,6 +2187,74 @@ document.getElementById('testBackendBtn').addEventListener('click', async () => 
     render();
   });
   render();
+})();
+
+// ===== เบอร์ 191 แต่ละจังหวัด =====
+(function () {
+  const KEY = 'province191Phones_v1';
+  const PROVINCES = 'กรุงเทพมหานคร กระบี่ กาญจนบุรี กาฬสินธุ์ กำแพงเพชร ขอนแก่น จันทบุรี ฉะเชิงเทรา ชลบุรี ชัยนาท ชัยภูมิ ชุมพร เชียงราย เชียงใหม่ ตรัง ตราด ตาก นครนายก นครปฐม นครพนม นครราชสีมา นครศรีธรรมราช นครสวรรค์ นนทบุรี นราธิวาส น่าน บึงกาฬ บุรีรัมย์ ปทุมธานี ประจวบคีรีขันธ์ ปราจีนบุรี ปัตตานี พระนครศรีอยุธยา พะเยา พังงา พัทลุง พิจิตร พิษณุโลก เพชรบุรี เพชรบูรณ์ แพร่ ภูเก็ต มหาสารคาม มุกดาหาร แม่ฮ่องสอน ยโสธร ยะลา ร้อยเอ็ด ระนอง ระยอง ราชบุรี ลพบุรี ลำปาง ลำพูน เลย ศรีสะเกษ สกลนคร สงขลา สตูล สมุทรปราการ สมุทรสงคราม สมุทรสาคร สระแก้ว สระบุรี สิงห์บุรี สุโขทัย สุพรรณบุรี สุราษฎร์ธานี สุรินทร์ หนองคาย หนองบัวลำภู อ่างทอง อำนาจเจริญ อุดรธานี อุตรดิตถ์ อุทัยธานี อุบลราชธานี'.split(' ');
+  let data = {};
+  try { data = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) {}
+
+  const search = document.getElementById('p191Search');
+  const result = document.getElementById('p191Result');
+  const filter = document.getElementById('p191Filter');
+  const list = document.getElementById('p191List');
+
+  function el(tag, text, css) {
+    const n = document.createElement(tag);
+    if (text) n.textContent = text;
+    if (css) n.style.cssText = css;
+    return n;
+  }
+
+  function showResult() {
+    const q = search.value.trim().replace(/^(จังหวัด|จ\.)\s*/, '');
+    result.textContent = '';
+    if (!q) return;
+    let found = PROVINCES.filter(p => p === q);
+    if (!found.length) found = PROVINCES.filter(p => p.includes(q) || (q === 'กทม' && p === 'กรุงเทพมหานคร'));
+    if (!found.length) { result.textContent = 'ไม่พบจังหวัดนี้ ลองตรวจตัวสะกดอีกครั้ง'; return; }
+    found.slice(0, 6).forEach(p => {
+      const box = el('div', '', 'background:#7a1128; color:#fff; border-radius:8px; padding:10px 14px; margin-bottom:6px;');
+      box.appendChild(el('div', 'ศูนย์ 191 จังหวัด' + p, 'font-size:13px;'));
+      const nums = (data[p] || '').split(',').map(x => x.trim()).filter(Boolean);
+      if (!nums.length) box.appendChild(el('div', 'ยังไม่ได้กรอกเบอร์ (กรอกได้ที่ปุ่ม ⚙️ ตั้งค่า)'));
+      nums.forEach(num => {
+        const a = el('a', '📞 ' + num, 'display:inline-block; color:#fff; font-size:22px; font-weight:700; margin-right:16px; text-decoration:none;');
+        a.href = 'tel:' + num.replace(/[^0-9+]/g, '');
+        box.appendChild(a);
+      });
+      result.appendChild(box);
+    });
+    if (found.length > 6) result.appendChild(el('div', 'พบอีกหลายจังหวัด พิมพ์เพิ่มเพื่อให้แคบลง', 'font-size:12.5px;'));
+  }
+
+  PROVINCES.forEach(p => {
+    const row = el('label', '', 'display:flex; align-items:center; gap:8px; margin-bottom:6px;');
+    row.dataset.province = p;
+    row.appendChild(el('span', p, 'width:130px; flex-shrink:0; font-size:14px;'));
+    const input = el('input', '', 'flex:1; min-width:0;');
+    input.type = 'text';
+    input.inputMode = 'tel';
+    input.placeholder = 'กรอกเบอร์';
+    input.value = data[p] || '';
+    input.addEventListener('input', () => {
+      data[p] = input.value;
+      const status = document.getElementById('p191Status');
+      try { localStorage.setItem(KEY, JSON.stringify(data)); status.textContent = ''; }
+      catch (e) { status.textContent = 'บันทึกไม่สำเร็จ พื้นที่เก็บข้อมูลของเบราว์เซอร์อาจเต็มหรือถูกปิดไว้'; }
+      showResult();
+    });
+    row.appendChild(input);
+    list.appendChild(row);
+  });
+
+  filter.addEventListener('input', () => {
+    const q = filter.value.trim();
+    Array.from(list.children).forEach(r => { r.style.display = r.dataset.province.includes(q) ? 'flex' : 'none'; });
+  });
+  search.addEventListener('input', showResult);
 })();
 </script>
 </body>
